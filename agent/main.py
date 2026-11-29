@@ -8,6 +8,7 @@ import re
 import subprocess , os
 from agent.llm.groq_client import generate_review, infer_intent
 from agent.github.commenter import post_comment
+from agent.test_validation import validate_generated_tests
 
 GENERATED_TESTS_DIR = os.path.join("tests", "generated")
 
@@ -22,6 +23,25 @@ def generated_tests_path() -> str:
         slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", branch)
         filename = f"test_{slug}.py"
     return os.path.join(GENERATED_TESTS_DIR, filename)
+
+
+def save_generated_tests(tests: str) -> tuple[bool, str]:
+    """Validate, write, and commit generated tests.
+
+    Returns ``(committed, message)``. Invalid tests are never written.
+    """
+    result = validate_generated_tests(tests)
+    if not result.ok:
+        return False, result.message
+
+    path = generated_tests_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(tests)
+
+    if not commit_tests(path):
+        return False, f"Generated tests written to {path} but not committed."
+    return True, f"Generated tests written and committed to {path}."
 
 def get_pr_diff():
     try:
@@ -98,18 +118,18 @@ def main():
     print("Generating tests...")
     tests = generate_tests(diff, context=relevant_chunks, intent=intent)
     tests_generated = bool(tests.strip()) and not tests.startswith("Error generating tests:")
-    generated_path = None
     if not tests_generated:
         print("Test generation failed, skipping write and commit:", tests)
+        test_status = "Test generation failed; nothing was written or committed."
     else:
-        generated_path = generated_tests_path()
-        os.makedirs(os.path.dirname(generated_path), exist_ok=True)
-        with open(generated_path, "w", encoding="utf-8") as f:
-            f.write(tests)
-        print(f"Generated tests saved to {generated_path}")
+        _, test_status = save_generated_tests(tests)
+        print(test_status)
 
     # 10. Combine output
-    final_output = f"{review}\n\n---\n\n### Suggested Tests\n```bash\n{tests}\n```"
+    final_output = (
+        f"{review}\n\n---\n\n### Suggested Tests\n```bash\n{tests}\n```"
+        f"\n\n### Test validation\n{test_status}"
+    )
 
     print("\n FINAL OUTPUT:\n")
     print(final_output)
@@ -117,11 +137,6 @@ def main():
     # 11. Post comment
     print("Posting comment...")
     post_comment(final_output)
-
-    if generated_path:
-        # 12. Commit tests
-        print("Committing tests...")
-        commit_tests(generated_path)
 
     print("Done")
 
