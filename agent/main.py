@@ -4,9 +4,25 @@ from agent.indexing.embedder import get_embeddings
 from agent.indexing.vector_store import store_embeddings, query_embeddings
 from agent.llm.test_generator import generate_tests
 from agent.github.committer import commit_tests
+import re
 import subprocess , os
 from agent.llm.groq_client import generate_review, infer_intent
 from agent.github.commenter import post_comment
+
+GENERATED_TESTS_DIR = os.path.join("tests", "generated")
+
+
+def generated_tests_path() -> str:
+    """Return the per-PR path used for generated tests."""
+    pr_number = os.getenv("PR_NUMBER", "").strip()
+    if pr_number:
+        filename = f"test_pr_{pr_number}.py"
+    else:
+        branch = os.getenv("GITHUB_HEAD_REF") or os.getenv("GITHUB_REF_NAME") or "local"
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", branch)
+        filename = f"test_{slug}.py"
+    return os.path.join(GENERATED_TESTS_DIR, filename)
+
 def get_pr_diff():
     try:
         diff = subprocess.check_output(
@@ -82,13 +98,15 @@ def main():
     print("Generating tests...")
     tests = generate_tests(diff, context=relevant_chunks, intent=intent)
     tests_generated = bool(tests.strip()) and not tests.startswith("Error generating tests:")
+    generated_path = None
     if not tests_generated:
         print("Test generation failed, skipping write and commit:", tests)
     else:
-        os.makedirs("tests", exist_ok=True)
-        with open("tests/test_generated.py", "w", encoding="utf-8") as f:
-            f.write(tests)  # Save generated tests to a file for potential commit
-        print("Generated tests saved to tests/test_generated.py")
+        generated_path = generated_tests_path()
+        os.makedirs(os.path.dirname(generated_path), exist_ok=True)
+        with open(generated_path, "w", encoding="utf-8") as f:
+            f.write(tests)
+        print(f"Generated tests saved to {generated_path}")
 
     # 10. Combine output
     final_output = f"{review}\n\n---\n\n### Suggested Tests\n```bash\n{tests}\n```"
@@ -100,10 +118,10 @@ def main():
     print("Posting comment...")
     post_comment(final_output)
 
-    if tests_generated:
-        # 12. Commit tests 
+    if generated_path:
+        # 12. Commit tests
         print("Committing tests...")
-        commit_tests()
+        commit_tests(generated_path)
 
     print("Done")
 
