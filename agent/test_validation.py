@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,6 +28,27 @@ _SAFE_ENV_KEYS = {
     "COMSPEC",
 }
 _SANDBOX_PREFIX = "apricot-validation-"
+_SENSITIVE_MARKERS = (
+    "TOKEN",
+    "KEY",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIAL",
+    "AUTH",
+    "GROQ",
+    "GITHUB",
+    "OPENAI",
+    "ANTHROPIC",
+    "AWS",
+    "AZURE",
+    "GOOGLE",
+)
+_TOKEN_PATTERNS = (
+    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"sk-[A-Za-z0-9_-]{20,}"),
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +62,47 @@ class ValidationResult:
 def _tail(text: str, limit: int = 2000) -> str:
     text = (text or "").strip()
     return text[-limit:] if len(text) > limit else text
+
+
+def _is_sensitive_name(name: str) -> bool:
+    upper = name.upper()
+    return any(marker in upper for marker in _SENSITIVE_MARKERS)
+
+
+def _secret_values() -> list[str]:
+    """Collect credential values that must never appear in output."""
+    values = [
+        value
+        for name, value in os.environ.items()
+        if value and len(value) >= 8 and _is_sensitive_name(name)
+    ]
+
+    env_path = Path(".env")
+    if env_path.is_file():
+        try:
+            lines = env_path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        for line in lines:
+            name, separator, value = line.partition("=")
+            value = value.strip().strip("'\"")
+            if (
+                separator
+                and value
+                and len(value) >= 8
+                and _is_sensitive_name(name.strip())
+            ):
+                values.append(value)
+
+    return values
+
+
+def _redact(text: str, secrets: list[str]) -> str:
+    for secret in secrets:
+        text = text.replace(secret, "[redacted]")
+    for pattern in _TOKEN_PATTERNS:
+        text = pattern.sub("[redacted]", text)
+    return text
 
 
 def _sandbox_env() -> dict[str, str]:
@@ -153,7 +216,9 @@ def validate_generated_tests(source: str, timeout: int = 120) -> ValidationResul
             shutil.rmtree(root, ignore_errors=True)
 
     if completed.returncode != 0:
-        details = _tail(f"{completed.stdout}\n{completed.stderr}")
+        details = _redact(
+            _tail(f"{completed.stdout}\n{completed.stderr}"), _secret_values()
+        )
         return ValidationResult(
             False, f"Generated tests failed validation:\n{details}"
         )
