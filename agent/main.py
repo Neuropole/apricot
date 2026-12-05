@@ -3,10 +3,11 @@ from agent.indexing.chunker import chunk_code
 from agent.indexing.embedder import get_embeddings
 from agent.indexing.vector_store import store_embeddings, query_embeddings
 from agent.llm.test_generator import generate_tests
-from agent.github.committer import commit_tests
-import subprocess , os
+import subprocess
 from agent.llm.groq_client import generate_review, infer_intent
 from agent.github.commenter import post_comment
+from agent.generated_tests import save_generated_tests
+
 def get_pr_diff():
     try:
         diff = subprocess.check_output(
@@ -84,14 +85,16 @@ def main():
     tests_generated = bool(tests.strip()) and not tests.startswith("Error generating tests:")
     if not tests_generated:
         print("Test generation failed, skipping write and commit:", tests)
+        test_status = "Test generation failed; nothing was written or committed."
     else:
-        os.makedirs("tests", exist_ok=True)
-        with open("tests/test_generated.py", "w", encoding="utf-8") as f:
-            f.write(tests)  # Save generated tests to a file for potential commit
-        print("Generated tests saved to tests/test_generated.py")
+        _, test_status = save_generated_tests(tests)
+        print(test_status)
 
     # 10. Combine output
-    final_output = f"{review}\n\n---\n\n### Suggested Tests\n```bash\n{tests}\n```"
+    final_output = (
+        f"{review}\n\n---\n\n### Suggested Tests\n```bash\n{tests}\n```"
+        f"\n\n### Test validation\n{test_status}"
+    )
 
     print("\n FINAL OUTPUT:\n")
     print(final_output)
@@ -99,11 +102,6 @@ def main():
     # 11. Post comment
     print("Posting comment...")
     post_comment(final_output)
-
-    if tests_generated:
-        # 12. Commit tests 
-        print("Committing tests...")
-        commit_tests()
 
     print("Done")
 
