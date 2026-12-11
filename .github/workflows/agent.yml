@@ -1,7 +1,7 @@
 name : apricot-agent
 on:
   pull_request:
-    types: [opened,synchronize]
+    types: [opened,synchronize,reopened]
 concurrency:
   group: apricot-agent-${{ github.event.pull_request.number }}
   cancel-in-progress: true
