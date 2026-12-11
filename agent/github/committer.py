@@ -24,7 +24,10 @@ def commit_tests(path: str = "tests/test_generated.py") -> bool:
             print("Commit skipped: no changes staged")
             return False
 
-        subprocess.run(["git", "commit", "-m", "Add AI-generated tests"], check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "Add AI-generated tests [skip ci]"],
+            check=True,
+        )
         subprocess.run(["git", "push", "origin", f"HEAD:{branch}"], check=True)
 
         print(f"Tests pushed to PR branch from {path}")
