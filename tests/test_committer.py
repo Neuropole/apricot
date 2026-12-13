@@ -51,12 +51,7 @@ def test_commits_and_pushes_single_file(monkeypatch):
     path = "tests/generated/test_pr_1.py"
     assert committer.commit_tests(path) is True
     assert ["git", "add", path] in fake.calls
-    assert [
-        "git",
-        "commit",
-        "-m",
-        "Add AI-generated tests [skip ci]",
-    ] in fake.calls
+    assert ["git", "commit", "-m", "Add AI-generated tests"] in fake.calls
     assert ["git", "push", "origin", "HEAD:feature/tests"] in fake.calls
 
 
