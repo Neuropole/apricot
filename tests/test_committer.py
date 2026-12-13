@@ -51,8 +51,25 @@ def test_commits_and_pushes_single_file(monkeypatch):
     path = "tests/generated/test_pr_1.py"
     assert committer.commit_tests(path) is True
     assert ["git", "add", path] in fake.calls
-    assert any("commit" in call for call in fake.calls)
+    assert ["git", "commit", "-m", "Add AI-generated tests"] in fake.calls
     assert ["git", "push", "origin", "HEAD:feature/tests"] in fake.calls
+
+
+def test_commit_message_does_not_skip_workflows(monkeypatch):
+    _set_branch(monkeypatch)
+    fake = FakeRun(staged_returncode=1)
+    monkeypatch.setattr(committer.subprocess, "run", fake)
+
+    assert committer.commit_tests("tests/generated/test_pr_1.py") is True
+    message = next(call[call.index("-m") + 1] for call in fake.calls if "-m" in call)
+    for marker in (
+        "[skip ci]",
+        "[ci skip]",
+        "[no ci]",
+        "[skip actions]",
+        "[actions skip]",
+    ):
+        assert marker not in message
 
 
 def test_returns_false_when_push_fails(monkeypatch):

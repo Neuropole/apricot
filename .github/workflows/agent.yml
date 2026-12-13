@@ -1,9 +1,14 @@
 name : apricot-agent
 on:
   pull_request:
-    types: [opened,synchronize]
+    types: [opened,synchronize,reopened]
+concurrency:
+  group: apricot-agent-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   agent:
+    # Skip runs started by the bot's own generated-test commit.
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write

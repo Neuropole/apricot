@@ -7,6 +7,8 @@ import subprocess
 from agent.llm.groq_client import generate_review, infer_intent
 from agent.github.commenter import post_comment
 from agent.generated_tests import save_generated_tests
+from agent.comment_format import format_comment
+
 
 def get_pr_diff():
     try:
@@ -91,10 +93,7 @@ def main():
         print(test_status)
 
     # 10. Combine output
-    final_output = (
-        f"{review}\n\n---\n\n### Suggested Tests\n```bash\n{tests}\n```"
-        f"\n\n### Test validation\n{test_status}"
-    )
+    final_output = format_comment(review, tests, test_status)
 
     print("\n FINAL OUTPUT:\n")
     print(final_output)
