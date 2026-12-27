@@ -1,5 +1,7 @@
 # apricot
 
+Current version: **v1.1.1** ([changelog](CHANGELOG.md))
+
 [![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&duration=2800&pause=800&color=7C3AED&width=900&lines=Apricot+reviews+PRs+with+full-codebase+context;Apricot+generates+pytest+tests+from+diffs;Apricot+can+comment+on+PRs+and+push+generated+tests)](https://github.com/Neuropole/apricot)
 
 Apricot is a self-hosted AI code agent for pull requests.  
